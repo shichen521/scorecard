@@ -332,6 +332,8 @@ type JobMatcher struct {
 	LogText string
 	// Each step in this field has a matching step in the job.
 	Steps []*JobMatcherStep
+	// Whether the job needs `id-token: write` in its effective permissions.
+	RequiresIDTokenWrite bool
 }
 
 // JobMatcherStep is a single step that needs to be matched.
@@ -356,7 +358,7 @@ func AnyJobsMatch(workflow *ghworkflow.Workflow, jobMatchers []JobMatcher, fp st
 ) (JobMatchResult, bool) {
 	for _, job := range workflow.Jobs {
 		for _, matcher := range jobMatchers {
-			if !matcher.matches(job) {
+			if !matcher.matches(workflow, job) {
 				continue
 			}
 
@@ -382,7 +384,10 @@ func AnyJobsMatch(workflow *ghworkflow.Workflow, jobMatchers []JobMatcher, fp st
 }
 
 // matches returns true if the job matches the job matcher.
-func (m *JobMatcher) matches(job *ghworkflow.Job) bool {
+func (m *JobMatcher) matches(workflow *ghworkflow.Workflow, job *ghworkflow.Job) bool {
+	if m.RequiresIDTokenWrite && !hasIDTokenWrite(workflow, job) {
+		return false
+	}
 	for _, stepToMatch := range m.Steps {
 		hasMatch := false
 
@@ -405,6 +410,22 @@ func (m *JobMatcher) matches(job *ghworkflow.Job) bool {
 		}
 	}
 	return true
+}
+
+// hasIDTokenWrite reports whether the job's effective permissions grant `id-token: write`.
+func hasIDTokenWrite(workflow *ghworkflow.Workflow, job *ghworkflow.Job) bool {
+	permissions := job.Permissions
+	if permissions == nil {
+		permissions = workflow.Permissions
+	}
+	if permissions == nil {
+		return false
+	}
+	if permissions.All != nil {
+		return permissions.All.Value == "write-all"
+	}
+	scope, ok := permissions.Scopes["id-token"]
+	return ok && scope != nil && scope.Value != nil && scope.Value.Value == "write"
 }
 
 // stepsMatch returns true if the fields on 'stepToMatch' match what's in 'step'.
@@ -464,6 +485,18 @@ func IsPackagingWorkflow(workflow *ghworkflow.Workflow, fp string) (JobMatchResu
 				},
 			},
 			LogText: "candidate node publishing workflow using npm",
+		},
+		{
+			Steps: []*JobMatcherStep{
+				{
+					Uses: "actions/setup-node",
+				},
+				{
+					Run: `(?m)^\s*npm\s+(?:stage\s+)?publish\b`,
+				},
+			},
+			RequiresIDTokenWrite: true,
+			LogText:              "candidate node publishing workflow using npm trusted publishing",
 		},
 		{
 			// Java packages with maven.

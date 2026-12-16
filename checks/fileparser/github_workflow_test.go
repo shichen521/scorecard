@@ -921,6 +921,31 @@ func TestIsPackagingWorkflow(t *testing.T) {
 			expected: false, // Should this be false?
 		},
 		{
+			name:     "npm trusted publishing",
+			filename: "../testdata/.github/workflows/github-workflow-packaging-npm-trusted-publishing.yaml",
+			expected: true,
+		},
+		{
+			name:     "npm trusted publishing with workflow-level permissions",
+			filename: "../testdata/.github/workflows/github-workflow-packaging-npm-trusted-publishing-workflow-permissions.yaml",
+			expected: true,
+		},
+		{
+			name:     "npm publish lookalike",
+			filename: "../testdata/.github/workflows/github-workflow-packaging-npm-publish-lookalike.yaml",
+			expected: false,
+		},
+		{
+			name:     "npm publish without id-token write",
+			filename: "../testdata/.github/workflows/github-workflow-packaging-npm-trusted-publishing-no-oidc.yaml",
+			expected: false,
+		},
+		{
+			name:     "npm publish with job-level permissions override",
+			filename: "../testdata/.github/workflows/github-workflow-packaging-npm-job-permissions-override.yaml",
+			expected: false,
+		},
+		{
 			name:     "maven publish",
 			filename: "../testdata/.github/workflows/github-workflow-packaging-maven.yaml",
 			expected: true,
