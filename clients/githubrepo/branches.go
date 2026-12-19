@@ -269,7 +269,7 @@ func (handler *branchesHandler) setup() error {
 		handler.ruleSets = getActiveRuleSetsFrom(rulesData)
 
 		// Attempt to fetch branch protection rules, which require admin permission.
-		// Ignore permissions errors if we know the repository is using rulesets, so non-admins can still get a score.
+		// Ignore permissions errors if we have ruleset or refUpdateRule data, so non-admins can still get a score.
 		handler.data = new(defaultBranchData)
 		if err := handler.graphClient.Query(handler.ctx, handler.data, vars); err != nil {
 			// always report errors which aren't token permission related
@@ -277,8 +277,8 @@ func (handler *branchesHandler) setup() error {
 				handler.errSetup = sce.WithMessage(sce.ErrScorecardInternal, fmt.Sprintf("githubv4.Query: %v", err))
 				return
 			}
-			// only report permission errors if no ruleset data
-			if len(handler.ruleSets) == 0 {
+			// only report permission errors if there is neither ruleset nor refUpdateRule data
+			if len(handler.ruleSets) == 0 && !hasRefUpdateRule(handler.data.Repository.DefaultBranchRef) {
 				handler.errSetup = sce.WithMessage(sce.ErrScorecardInternal, classicBranchErrMsg)
 				return
 			}
@@ -308,15 +308,15 @@ func (handler *branchesHandler) query(branchName string) (*clients.BranchRef, er
 		"branchRefName": githubv4.String(refPrefix + branchName),
 	}
 	// Attempt to fetch branch protection rules, which require admin permission.
-	// Ignore permissions errors if we know the repository is using rulesets, so non-admins can still get a score.
+	// Ignore permissions errors if we have ruleset or refUpdateRule data, so non-admins can still get a score.
 	queryData := new(branchData)
 	if err := handler.graphClient.Query(handler.ctx, queryData, vars); err != nil {
 		// always report errors which aren't token permission related
 		if !isPermissionsError(err) {
 			return nil, sce.WithMessage(sce.ErrScorecardInternal, fmt.Sprintf("githubv4.Query: %v", err))
 		}
-		// only report permission errors if no ruleset data
-		if len(handler.ruleSets) == 0 {
+		// only report permission errors if there is neither ruleset nor refUpdateRule data
+		if len(handler.ruleSets) == 0 && !hasRefUpdateRule(queryData.Repository.Ref) {
 			return nil, sce.WithMessage(sce.ErrScorecardInternal, classicBranchErrMsg)
 		}
 	}
@@ -475,6 +475,10 @@ func getBranchRefFrom(data *branch, rules []*repoRuleSet) *clients.BranchRef {
 
 func isPermissionsError(err error) bool {
 	return strings.Contains(err.Error(), "Resource not accessible")
+}
+
+func hasRefUpdateRule(ref *branch) bool {
+	return ref != nil && ref.RefUpdateRule != nil
 }
 
 const (
